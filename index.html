@@ -1,0 +1,1426 @@
+<!DOCTYPE html>
+<!-- 講演投稿システム 版 0.11.0（tools/build-web.js で作ったもの。直すときは src を直して作り直す） -->
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://script.google.com https://script.googleusercontent.com; img-src data: blob:; base-uri 'none'; form-action 'none'">
+  <title>講演申込</title>
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --card: #ffffff;
+      --text: #1d232b;
+      --muted: #5b6573;
+      --line: #d9dee5;
+      --accent: #1f5fbf;
+      --accent-weak: #e8f0fc;
+      --danger: #b42318;
+      --danger-weak: #fdecea;
+      --ok: #1a7f37;
+      --ok-weak: #e7f5ea;
+      --warn-weak: #fff6db;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", sans-serif;
+      font-size: 16px; line-height: 1.6;
+    }
+    .dev { background: #7a2e8e; color: #fff; text-align: center; font-size: 13px; padding: 4px 16px; }
+    header { background: var(--card); border-bottom: 1px solid var(--line); }
+    .wrap { max-width: 860px; margin: 0 auto; padding: 0 16px; }
+    .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 0; }
+    .event { font-weight: 600; font-size: 15px; color: var(--muted); display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+    .home { background: none; border: none; padding: 0; font: inherit; font-weight: 700; color: var(--accent); cursor: pointer; }
+    .home:hover { text-decoration: underline; }
+    .langs button {
+      border: 1px solid var(--line); background: var(--card); color: var(--text);
+      padding: 4px 10px; font-size: 13px; cursor: pointer;
+    }
+    .langs button:first-child { border-radius: 6px 0 0 6px; }
+    .langs button:last-child { border-radius: 0 6px 6px 0; border-left: none; }
+    .langs button[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+    h1 { font-size: 24px; margin: 24px 0 8px; }
+    h2 { font-size: 18px; margin: 0 0 4px; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 20px; margin: 16px 0; }
+    .hint { color: var(--muted); font-size: 14px; margin: 0 0 12px; }
+    .periods { margin: 0; padding-left: 20px; color: var(--muted); font-size: 14px; }
+    .box { border-radius: 8px; padding: 12px 16px; margin: 16px 0; }
+    .box.err { background: var(--danger-weak); color: var(--danger); }
+    .box.ok { background: var(--ok-weak); color: var(--ok); }
+    .box.warn { background: var(--warn-weak); }
+    .box.info { background: var(--accent-weak); }
+    .box ul { margin: 4px 0 0; padding-left: 20px; }
+    .field { margin: 14px 0; }
+    .field > label, .label { display: block; font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+    .tag { display: inline-block; font-size: 11px; font-weight: 600; padding: 0 6px; border-radius: 4px; margin-left: 6px; vertical-align: 1px; }
+    .tag.req { background: var(--danger-weak); color: var(--danger); }
+    .tag.opt { background: #eef0f3; color: var(--muted); }
+    input[type=text], input[type=email], textarea {
+      width: 100%; padding: 9px 11px; border: 1px solid var(--line); border-radius: 6px;
+      font: inherit; background: #fff; color: var(--text);
+    }
+    textarea { min-height: 110px; resize: vertical; }
+    input:focus, textarea:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+    input:disabled, textarea:disabled { background: #f0f2f5; color: var(--muted); }
+    .invalid input[type=text], .invalid input[type=email], .invalid textarea, input.invalid { border-color: var(--danger); }
+    .msg { color: var(--danger); font-size: 13px; margin-top: 3px; }
+    .row { border: 1px solid var(--line); border-radius: 8px; padding: 12px; margin: 10px 0; }
+    .row.invalid { border-color: var(--danger); }
+    .row-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+    .num { font-weight: 700; color: var(--accent); }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .grid2 .field { margin: 6px 0; }
+    .tools button, .add {
+      border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 6px;
+      padding: 3px 9px; font-size: 13px; cursor: pointer; margin-left: 4px;
+    }
+    .tools button:disabled { opacity: .35; cursor: default; }
+    .add { margin: 4px 0 0; padding: 6px 12px; }
+    .checks { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
+    .checks label { font-weight: normal; font-size: 14px; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+    .preview { background: #f8f9fb; border: 1px dashed var(--line); border-radius: 8px; padding: 10px 14px; margin-top: 12px; font-size: 14px; }
+    .preview .muted { color: var(--muted); font-size: 12px; }
+    .types label { display: block; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin: 6px 0; cursor: pointer; font-weight: normal; }
+    .types small { color: var(--muted); display: block; margin-left: 22px; }
+    .purpose { white-space: pre-wrap; font-size: 14px; background: #f8f9fb; border-radius: 6px; padding: 10px 14px; }
+    .submit { margin: 24px 0 48px; }
+    .primary {
+      background: var(--accent); color: #fff; border: none; border-radius: 8px;
+      padding: 12px 28px; font-size: 16px; font-weight: 600; cursor: pointer;
+    }
+    .primary:disabled { opacity: .6; cursor: default; }
+    .readonly dt { font-size: 13px; color: var(--muted); }
+    .readonly dd { margin: 0 0 8px; }
+    .urlbox { display: flex; gap: 8px; }
+    .urlbox input { font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
+    .urlbox button { white-space: nowrap; }
+    .link { background: none; border: none; padding: 0; color: var(--accent); text-decoration: underline; cursor: pointer; font: inherit; }
+    .link:disabled { color: var(--muted); cursor: default; }
+    .files { margin: 4px 0 0; padding-left: 20px; }
+    .files li { margin: 4px 0; }
+    .muted { color: var(--muted); font-size: 13px; }
+    .danger { color: var(--danger); border-color: var(--danger); }
+    .primary.danger { background: var(--danger); color: #fff; margin-right: 8px; }
+    input[type=file] { font: inherit; font-size: 14px; }
+    footer { color: var(--muted); font-size: 12px; text-align: center; padding: 24px 16px 40px; }
+    @media (max-width: 640px) {
+      .grid2 { grid-template-columns: 1fr; }
+      h1 { font-size: 21px; }
+      .card { padding: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="dev" class="dev" hidden></div>
+  <header>
+    <div class="wrap head">
+      <div class="event" id="event"></div>
+      <div class="langs" id="langs">
+        <button type="button" data-lang="ja">日本語</button><button type="button" data-lang="en">English</button>
+      </div>
+    </div>
+  </header>
+  <main class="wrap" id="app"></main>
+  <footer id="footer"></footer>
+
+  <script>
+    const BOOT = (function () {
+      const p = new URLSearchParams(location.search);
+      const get = (k) => p.get(k) || '';
+      const lang = get('lang');
+      const boot = {
+        lang: lang === 'en' || lang === 'ja' ? lang : '',
+        page: get('page') === 'resend' ? 'resend' : '',
+        call: /^[A-Za-z0-9_-]{1,40}$/.test(get('call')) ? get('call') : '',
+        id: '',
+        k: '',
+        badLink: false,
+      };
+      if (get('id') || get('k')) {
+        if (/^(T\d{3,6}|[A-Za-z0-9_-]{1,40}_\d{3,6})$/.test(get('id')) && /^[0-9a-f]{64}$/.test(get('k'))) {
+          boot.id = get('id');
+          boot.k = get('k');
+        } else {
+          boot.badLink = true;
+        }
+      }
+      return boot;
+    })();
+    const API_URL = "https://script.google.com/macros/s/AKfycbyTvostBknhjg_zEvL-AubkB6OWx5CF8-z81VM9dO7RgqDP59QvQEVIsiG1sUAUTBw/exec";
+  </script>
+  <!-- v0.8.0 -->
+<script>
+  /* 画面の文言。{名前} は差し込み。新しい文言は ja と en の両方に足すこと。 */
+  const I18N = {
+    ja: {
+      langName: '日本語',
+      siteName: '講演申込',
+      callsTitle: '受付中の募集',
+      callsNone: '現在受付中の募集はありません。',
+      callManuscript: '原稿締切：{manuscript}',
+      callApply: 'この募集に申し込む',
+      callOpen: '詳細を見る',
+      backToCalls: '← 募集の一覧（トップ）へ',
+      leaveConfirm: '入力した内容はまだ保存されていません。一覧へ戻ると失われます。よろしいですか？',
+      phase_before: '受付開始前',
+      phase_apply: '申込受付中',
+      phase_manuscript: '申込締切済み（原稿受付中）',
+      phase_closed: '受付終了',
+      phase_unconfigured: '期間未設定',
+      x_call_not_found: '指定された募集が見つかりません。URLをご確認ください。',
+      noticeNotPublic: 'この募集は現在公開されていません。申込済みの方は、受付メールでお送りした編集用URLをお使いください。',
+      devBanner: '開発環境です。メールはテスト宛先にだけ送られます。',
+      loading: '読み込み中…',
+      sending: '送信中…',
+
+      titleNew: '講演申込',
+      titleEdit: '申込内容の確認・修正',
+      required: '必須',
+      optional: '任意',
+
+      periodApply: '申込締切：{apply}',
+      periodManuscript: '原稿締切：{manuscript}（タイトル・著者・所属の修正もこの日時まで）',
+      periodTypeChange: '発表種別の変更：{apply} まで',
+      noticeBefore: '講演申込の受付は {start} から始まります。',
+      noticeClosedNew: '新規の講演申込は締め切りました。申込済みの方は、受付メールでお送りした編集用URLから、修正と原稿の提出ができます。',
+      noticeClosedAll: '受付はすべて終了しました。',
+      noticeUnconfigured: '受付期間がまだ設定されていません。',
+      editClosed: '修正の受付期間は終了しました。内容を確認のみできます。',
+      typeLocked: '発表種別の変更期限（申込締切）を過ぎたため、種別は変更できません。',
+      withdrawn: 'この講演は取り下げられています。',
+
+      talkId: '講演ID',
+      status: '状態',
+      appliedAt: '申込日時',
+      updatedAt: '最終更新',
+
+      secContact: '代表者（連絡担当）',
+      secContactHint: '受付の連絡や編集用URLはこの方にお送りします。発表者と同じでなくてもかまいません。',
+      contactName: '氏名',
+      contactEmail: 'メールアドレス',
+      contactEmail2: 'メールアドレス（確認のため再入力）',
+      contactLocked: '代表者を変更する場合は、問い合わせ先までご連絡ください。',
+      memberNo: '会員番号',
+      memberNoHint: '会員の方はご記入ください。',
+
+      secTalk: '講演',
+      type: '発表種別',
+      title: 'タイトル',
+      titleEn: 'タイトル（英語）',
+
+      secAffs: '所属',
+      secAffsHint: '著者の所属を一覧にしてください。著者ごとに、下の番号で所属を選びます。',
+      affName: '所属名',
+      affNameEn: '所属名（英語）',
+      addAff: '＋ 所属を追加',
+
+      secAuthors: '著者',
+      secAuthorsHint: '発表順に入力し、発表者（登壇者）を1人選んでください。',
+      authorName: '氏名',
+      authorNameEn: '氏名（英語）',
+      authorAffs: '所属',
+      presenter: '発表者',
+      addAuthor: '＋ 著者を追加',
+      preview: '表記の確認',
+      presenterMark: '○は発表者',
+
+      moveUp: '上へ',
+      moveDown: '下へ',
+      remove: '削除',
+
+      secOther: 'その他',
+      abstract: '概要',
+      note: '連絡事項',
+      noteHint: '事務局への連絡があればご記入ください。',
+
+      secConsent: '個人情報の取り扱い',
+      consent: '上記に同意します',
+
+      submitNew: '申し込む',
+      submitEdit: '修正を保存',
+
+      errorsTitle: '入力内容を確認してください',
+      savedOk: '修正を保存しました。',
+      savedMailNg: '修正は保存しましたが、確認メールを送れませんでした。',
+
+      doneTitle: '講演申込を受け付けました',
+      doneId: 'あなたの講演IDは {id} です。',
+      doneUrl: '編集用URL',
+      doneUrlHint: '申込内容の修正と原稿の提出には、このURLを使います。他の人に教えないでください。',
+      doneMailOk: '同じ内容をメールでもお送りしました。届かない場合は迷惑メールフォルダをご確認ください。',
+      doneMailNg: '確認メールを送れませんでした。このURLを必ずブックマークするか、控えておいてください。',
+      copy: 'コピー',
+      copied: 'コピーしました',
+      openEdit: '編集画面を開く',
+
+      contactLabel: 'お問い合わせ：',
+      contactForm: '問い合わせフォーム',
+
+      e_required: '入力してください',
+      e_email: 'メールアドレスの形式が正しくありません',
+      e_mismatch: '上のメールアドレスと一致しません',
+      e_too_long: '{max}文字以内で入力してください',
+      e_too_many: '{max}件までです',
+      e_one_presenter: '発表者を1人だけ選んでください',
+      e_unused: 'どの著者にも選ばれていない所属です',
+
+      x_closed: '受付期間外のため、保存できませんでした。',
+      x_not_found: 'URLが正しくないか、講演が見つかりません。メールでお送りした編集用URLをそのままお使いください。',
+      x_busy: '混み合っています。少し待ってからもう一度お試しください。',
+      x_config: 'システムの設定が完了していません。問い合わせ先までご連絡ください。',
+      x_internal: 'エラーが発生しました。時間をおいてもう一度お試しください。続く場合は問い合わせ先までご連絡ください。',
+      x_network: '通信に失敗しました。接続を確認して、もう一度お試しください。',
+      x_forbidden: 'この操作はできません。',
+      x_bad_request: '画面が古い可能性があります。ページを再読み込みしてください。',
+
+      secMaterials: '配布物（原稿テンプレートなど）',
+      secManuscript: '原稿',
+      msNotNeeded: 'この発表種別では原稿の提出は不要です。',
+      msRequiredHint: 'PDF（{max}MBまで）で提出してください。締切までは何度でも差し替えられ、最後に提出した版が使われます。',
+      msOptionalHint: '原稿の提出は任意です。PDF（{max}MBまで）で提出してください。締切までは何度でも差し替えられます。',
+      msPageLimit: 'ページ数の上限は {limit} ページです。',
+      msCurrent: '提出済みの原稿',
+      msVersion: '第{v}版（{at}）',
+      msDownload: 'ダウンロードして確認',
+      msPages: 'ページ数',
+      msPagesUnknown: '不明（自動で数えられませんでした）',
+      msOver: '原稿は {pages} ページで、上限の {limit} ページを超えています。',
+      msNone: 'まだ原稿は提出されていません。',
+      msSelect: 'PDFファイルを選ぶ',
+      msReplace: '差し替えるPDFファイルを選ぶ',
+      msUpload: '原稿を提出',
+      msChoose: 'ファイルを選んでください。',
+      msClosed: '原稿の受付期間は終了しました。',
+      msUploaded: '第{v}版として受け付けました。',
+      mailFailed: '（確認メールは送れませんでした）',
+
+      secWithdraw: '講演の取下げ',
+      withdrawHint: '講演を取り下げると、以後この画面から修正や原稿の提出はできなくなります。取下げの取り消しは問い合わせ先にご連絡ください。',
+      withdraw: 'この講演を取り下げる',
+      withdrawConfirm: '本当にこの講演を取り下げますか？',
+      withdrawYes: '取り下げる',
+      withdrawNo: 'やめる',
+      withdrawnDone: '講演を取り下げました。',
+
+      resendLink: '編集用URLをなくした方はこちら',
+      resendTitle: '編集用URLの再発行',
+      resendHint: '申込時に入力した代表者のメールアドレスを入力してください。登録がある場合は、新しい編集用URLをそのアドレスにお送りします。以前のURLは使えなくなります。',
+      resendSubmit: '再発行する',
+      resendSent: '受け付けました。登録がある場合は、数分以内にメールが届きます。届かない場合は、迷惑メールフォルダをご確認のうえ、問い合わせ先までご連絡ください。',
+      back: '戻る',
+
+      x_file_missing: 'ファイルが空か、選ばれていません。',
+      x_file_too_big: 'ファイルが大きすぎます（{maxMB}MBまで）。',
+      x_file_broken: 'ファイルを読み取れませんでした。もう一度お試しください。',
+      x_not_pdf: 'PDFファイルを選んでください。',
+      x_too_long: '入力が長すぎます。',
+      adminMode: '事務局として代理編集しています。期限の制限はかかりません。この画面での操作では、投稿者にメールは送られません。',
+      x_rate_limited: '短時間に操作が集中したため、受け付けを一時的に止めています。しばらく（最大1時間）待ってから、もう一度お試しください。',
+      x_too_many_versions: '原稿の提出は1講演につき{max}回までです。これ以上の差し替えが必要な場合は、問い合わせ先にご連絡ください。',
+      x_call_closed: 'この募集の受付は終了しました。申込内容の確認や修正が必要な場合は、問い合わせ先にご連絡ください。',
+    },
+
+    en: {
+      langName: 'English',
+      siteName: 'Presentation Application',
+      callsTitle: 'Open calls',
+      callsNone: 'There are no open calls at the moment.',
+      callManuscript: 'Manuscript deadline: {manuscript}',
+      callApply: 'Apply to this call',
+      callOpen: 'Details',
+      backToCalls: '← Back to the list of calls (top)',
+      leaveConfirm: 'Your input has not been saved and will be lost if you go back to the list. Continue?',
+      phase_before: 'Not yet open',
+      phase_apply: 'Accepting applications',
+      phase_manuscript: 'Applications closed (accepting manuscripts)',
+      phase_closed: 'Closed',
+      phase_unconfigured: 'Period not set',
+      x_call_not_found: 'The specified call was not found. Please check the URL.',
+      noticeNotPublic: 'This call is not currently open. If you have already applied, please use the edit URL from your confirmation email.',
+      devBanner: 'Development environment. Emails are sent only to the test address.',
+      loading: 'Loading…',
+      sending: 'Sending…',
+
+      titleNew: 'Presentation Application',
+      titleEdit: 'Review / Revise Your Application',
+      required: 'Required',
+      optional: 'Optional',
+
+      periodApply: 'Application deadline: {apply}',
+      periodManuscript: 'Manuscript deadline: {manuscript} (title, authors and affiliations can be revised until then)',
+      periodTypeChange: 'Change of presentation type: until {apply}',
+      noticeBefore: 'Applications open on {start}.',
+      noticeClosedNew: 'New applications are closed. If you have already applied, use the edit URL in your confirmation email to revise your application and submit your manuscript.',
+      noticeClosedAll: 'Submissions are closed.',
+      noticeUnconfigured: 'The application period has not been set yet.',
+      editClosed: 'The revision period has ended. You can only view your application.',
+      typeLocked: 'The presentation type can no longer be changed (the application deadline has passed).',
+      withdrawn: 'This presentation has been withdrawn.',
+
+      talkId: 'Talk ID',
+      status: 'Status',
+      appliedAt: 'Applied',
+      updatedAt: 'Last updated',
+
+      secContact: 'Contact person',
+      secContactHint: 'Confirmations and the edit URL will be sent to this person. They do not have to be the presenter.',
+      contactName: 'Name',
+      contactEmail: 'Email',
+      contactEmail2: 'Email (again, for confirmation)',
+      contactLocked: 'To change the contact person, please contact us.',
+      memberNo: 'Membership number',
+      memberNoHint: 'If you are a member.',
+
+      secTalk: 'Presentation',
+      type: 'Presentation type',
+      title: 'Title (in Japanese)',
+      titleEn: 'Title',
+
+      secAffs: 'Affiliations',
+      secAffsHint: 'List the affiliations of all authors. Each author then selects affiliations by number.',
+      affName: 'Affiliation (in Japanese)',
+      affNameEn: 'Affiliation',
+      addAff: '+ Add affiliation',
+
+      secAuthors: 'Authors',
+      secAuthorsHint: 'Enter authors in order and select one presenter.',
+      authorName: 'Name (in Japanese)',
+      authorNameEn: 'Name',
+      authorAffs: 'Affiliations',
+      presenter: 'Presenter',
+      addAuthor: '+ Add author',
+      preview: 'Preview',
+      presenterMark: '* presenter',
+
+      moveUp: 'Up',
+      moveDown: 'Down',
+      remove: 'Remove',
+
+      secOther: 'Other',
+      abstract: 'Abstract',
+      note: 'Message to the organizers',
+      noteHint: 'Optional.',
+
+      secConsent: 'Privacy',
+      consent: 'I agree to the above',
+
+      submitNew: 'Submit application',
+      submitEdit: 'Save changes',
+
+      errorsTitle: 'Please check your input',
+      savedOk: 'Your changes have been saved.',
+      savedMailNg: 'Your changes have been saved, but the confirmation email could not be sent.',
+
+      doneTitle: 'Your application has been received',
+      doneId: 'Your talk ID is {id}.',
+      doneUrl: 'Edit URL',
+      doneUrlHint: 'Use this URL to revise your application and submit your manuscript. Do not share it.',
+      doneMailOk: 'We have also sent this information by email. If you do not receive it, please check your spam folder.',
+      doneMailNg: 'We could not send the confirmation email. Please bookmark or save this URL.',
+      copy: 'Copy',
+      copied: 'Copied',
+      openEdit: 'Open edit page',
+
+      contactLabel: 'Contact: ',
+      contactForm: 'Contact form',
+
+      e_required: 'Required',
+      e_email: 'Invalid email address',
+      e_mismatch: 'Does not match the email above',
+      e_too_long: 'Up to {max} characters',
+      e_too_many: 'Up to {max} entries',
+      e_one_presenter: 'Select exactly one presenter',
+      e_unused: 'No author has this affiliation',
+
+      x_closed: 'Could not save: outside the submission period.',
+      x_not_found: 'The URL is incorrect or the presentation was not found. Please use the edit URL from your email as is.',
+      x_busy: 'The server is busy. Please try again shortly.',
+      x_config: 'The system is not fully configured. Please contact us.',
+      x_internal: 'An error occurred. Please try again later, and contact us if it persists.',
+      x_network: 'Connection failed. Please check your network and try again.',
+      x_forbidden: 'This operation is not allowed.',
+      x_bad_request: 'This page may be out of date. Please reload it.',
+
+      secMaterials: 'Downloads (manuscript templates, etc.)',
+      secManuscript: 'Manuscript',
+      msNotNeeded: 'No manuscript is required for this presentation type.',
+      msRequiredHint: 'Submit a PDF (up to {max} MB). You can replace it any number of times until the deadline; the last version will be used.',
+      msOptionalHint: 'A manuscript is optional. Submit a PDF (up to {max} MB). You can replace it until the deadline.',
+      msPageLimit: 'Page limit: {limit}.',
+      msCurrent: 'Submitted manuscript',
+      msVersion: 'Version {v} ({at} JST)',
+      msDownload: 'Download to check',
+      msPages: 'Pages',
+      msPagesUnknown: 'Unknown (could not be counted automatically)',
+      msOver: 'The manuscript has {pages} pages, exceeding the limit of {limit}.',
+      msNone: 'No manuscript has been submitted yet.',
+      msSelect: 'Choose a PDF file',
+      msReplace: 'Choose a PDF file to replace it',
+      msUpload: 'Submit manuscript',
+      msChoose: 'Please choose a file.',
+      msClosed: 'The manuscript submission period has ended.',
+      msUploaded: 'Received as version {v}.',
+      mailFailed: '(The confirmation email could not be sent.)',
+
+      secWithdraw: 'Withdraw presentation',
+      withdrawHint: 'After withdrawal, you can no longer revise the application or submit a manuscript here. To cancel a withdrawal, please contact us.',
+      withdraw: 'Withdraw this presentation',
+      withdrawConfirm: 'Are you sure you want to withdraw this presentation?',
+      withdrawYes: 'Withdraw',
+      withdrawNo: 'Cancel',
+      withdrawnDone: 'The presentation has been withdrawn.',
+
+      resendLink: 'Lost your edit URL?',
+      resendTitle: 'Reissue edit URL',
+      resendHint: 'Enter the contact email address you used when applying. If we find your application, we will send a new edit URL to that address. Previous URLs will stop working.',
+      resendSubmit: 'Reissue',
+      resendSent: 'Request received. If the address is registered, you will receive an email within a few minutes. If not, please check your spam folder and contact us.',
+      back: 'Back',
+
+      x_file_missing: 'The file is empty or not selected.',
+      x_file_too_big: 'The file is too large (up to {maxMB} MB).',
+      x_file_broken: 'The file could not be read. Please try again.',
+      x_not_pdf: 'Please choose a PDF file.',
+      x_too_long: 'The input is too long.',
+      adminMode: 'You are editing on behalf of the organizers. Deadlines do not apply, and no emails are sent to the submitter from this page.',
+      x_rate_limited: 'Too many requests in a short time. Please wait a while (up to an hour) and try again.',
+      x_too_many_versions: 'A manuscript can be submitted up to {max} times per presentation. Please contact us if you need to replace it again.',
+      x_call_closed: 'Submissions for this call have closed. Please contact us if you need to check or change your application.',
+    },
+  };
+</script>
+  <script>
+    'use strict';
+
+    // ==================== 状態 ====================
+    const state = {
+      lang: 'ja',
+      view: 'loading', // loading | fatal | notice | form | done
+      init: null,
+      mode: 'new', // new | edit
+      talk: null,
+      can: null,
+      manuscriptDeadline: null,
+      form: null,
+      errors: [], // サーバーからの [{field, code, max}]
+      topError: null, // エラーコード
+      saved: null, // { mailed }
+      done: null, // { id, editUrl, mailed }
+      sending: false,
+      fatal: null,
+      ms: { busy: false, message: null }, // 原稿 { kind: ok|warn|err, text }
+      withdrawConfirm: false,
+      resend: { email: '', sent: false, error: null, busy: false },
+    };
+    let uidSeq = 0;
+    const newUid = () => 'u' + ++uidSeq;
+
+    // ==================== 小道具 ====================
+    function t(key, vars) {
+      const dict = I18N[state.lang] || I18N.ja;
+      let s = key in dict ? dict[key] : key in I18N.ja ? I18N.ja[key] : key;
+      if (vars) s = s.replace(/\{(\w+)\}/g, (m, k) => (vars[k] === undefined ? '' : String(vars[k])));
+      return s;
+    }
+
+    /** DOM を組み立てる。文字列は必ず textContent で入れる（innerHTML は使わない） */
+    function h(tag, props, ...children) {
+      const el = document.createElement(tag);
+      Object.entries(props || {}).forEach(([k, v]) => {
+        if (v === undefined || v === null || v === false) return;
+        if (k === 'class') el.className = v;
+        else if (k === 'text') el.textContent = v;
+        else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+        else if (k === 'value') el.value = v;
+        else if (k === 'checked') el.checked = !!v;
+        else el.setAttribute(k, v === true ? '' : v);
+      });
+      children.flat(Infinity).forEach((c) => {
+        if (c === null || c === undefined || c === false) return;
+        el.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
+      });
+      return el;
+    }
+
+    /**
+     * サーバーの関数を呼ぶ。
+     * 外に置いた画面（tools/build-web.js で作る）では API_URL に fetch で POST する。Cookie は送らない
+     * （Google にログインしたままでも、匿名の利用者として扱われる）。GAS が出す画面では google.script.run。
+     */
+    function call(fn, ...args) {
+      if (typeof API_URL === 'string' && API_URL) {
+        return fetch(API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ fn: fn, args: args }),
+          credentials: 'omit',
+          redirect: 'follow',
+          cache: 'no-store',
+        })
+          .then((r) => r.json())
+          .then((res) => {
+            if (res && res.ok) return res.result;
+            throw new Error(String((res && res.error) || 'APP:internal'));
+          });
+      }
+      return new Promise((resolve, reject) => {
+        google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[fn](...args);
+      });
+    }
+
+    function parseError(e) {
+      const msg = String((e && e.message) || e || '');
+      const m = /APP:([a-z_]+)(?::(.*))?$/.exec(msg);
+      if (!m) return { code: 'network' };
+      let detail = null;
+      try { detail = m[2] ? JSON.parse(m[2]) : null; } catch (x) { detail = null; }
+      return { code: m[1], detail: detail };
+    }
+
+    const SUP = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+    const sup = (n) => String(n).split('').map((d) => SUP[Number(d)]).join('');
+
+    // 入力欄の扱い（サーバーの normalizeTalkForm_ と同じ規則）
+    function rules() {
+      const f = state.init.fields;
+      const en = state.lang === 'en';
+      return {
+        jaReq: !en,
+        enShown: en || f.english !== '表示しない',
+        enReq: en || f.english === '必須',
+        memberNo: f.memberNo,
+        abstract: f.abstract,
+      };
+    }
+
+    function canEdit() {
+      return state.mode === 'new' || (state.can && state.can.editContent);
+    }
+
+    function enabledTypes() {
+      return state.init.types.filter((ty) => ty.enabled);
+    }
+    function typeOf(code) {
+      return state.init.types.find((ty) => ty.code === code) || null;
+    }
+    function typeName(ty) {
+      return ty ? (state.lang === 'en' ? ty.nameEn || ty.name : ty.name) : '';
+    }
+
+    /** base64 のファイルをダウンロードさせる */
+    function saveFile(file) {
+      const bin = atob(file.data);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const url = URL.createObjectURL(new Blob([bytes], { type: file.mime || 'application/octet-stream' }));
+      const a = h('a', { href: url, download: file.name, target: '_self' });
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 1000);
+    }
+
+    function readAsBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
+        reader.onerror = () => reject(new Error('read'));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function errorMessage(pe) {
+      return t('x_' + pe.code, pe.detail && !Array.isArray(pe.detail) ? pe.detail : undefined);
+    }
+
+    // ==================== フォームの状態 ====================
+    function emptyForm() {
+      const aff = { uid: newUid(), name: '', nameEn: '' };
+      return {
+        type: enabledTypes().length === 1 ? enabledTypes()[0].code : '',
+        contactName: '', contactEmail: '', contactEmail2: '', memberNo: '',
+        title: '', titleEn: '',
+        affs: [aff],
+        authors: [{ uid: newUid(), name: '', nameEn: '', aff: [aff.uid], presenter: true }],
+        abstract: '', note: '', consent: false,
+      };
+    }
+
+    function formFromTalk(talk) {
+      const affs = (talk.affs || []).map((a) => ({ uid: newUid(), name: a.name || '', nameEn: a.nameEn || '' }));
+      const authors = (talk.authors || []).map((a) => ({
+        uid: newUid(),
+        name: a.name || '', nameEn: a.nameEn || '',
+        aff: (a.aff || []).map((n) => affs[n - 1] && affs[n - 1].uid).filter(Boolean),
+        presenter: !!a.presenter,
+      }));
+      return {
+        type: talk.type, contactName: talk.contactName, contactEmail: talk.contactEmail, contactEmail2: '',
+        memberNo: talk.memberNo, title: talk.title, titleEn: talk.titleEn,
+        affs: affs, authors: authors, abstract: talk.abstract, note: talk.note, consent: true,
+      };
+    }
+
+    function payload() {
+      const f = state.form;
+      const index = {};
+      f.affs.forEach((a, i) => (index[a.uid] = i + 1));
+      return {
+        lang: state.lang, type: f.type,
+        contactName: f.contactName, contactEmail: f.contactEmail, contactEmail2: f.contactEmail2,
+        memberNo: f.memberNo, title: f.title, titleEn: f.titleEn,
+        affs: f.affs.map((a) => ({ name: a.name, nameEn: a.nameEn })),
+        authors: f.authors.map((a) => ({
+          name: a.name, nameEn: a.nameEn,
+          aff: a.aff.map((u) => index[u]).filter(Boolean),
+          presenter: a.presenter,
+        })),
+        abstract: f.abstract, note: f.note, consent: f.consent === true,
+      };
+    }
+
+    // ==================== 描画 ====================
+    function render() {
+      document.documentElement.lang = state.lang;
+      document.querySelectorAll('#langs button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lang === state.lang)));
+      // 募集を開いていればその募集の情報、そうでなければシステム全体の情報
+      const init = state.view === 'calls' || state.view === 'resend' ? null : state.init;
+      const info = init || state.sys;
+      // 左上：「講演申込」（押すと募集の一覧＝トップへ）と、開いている募集の名前
+      const head = document.getElementById('event');
+      head.textContent = '';
+      head.append(
+        h('button', { type: 'button', class: 'home', text: t('siteName'), title: t('backToCalls'), disabled: !state.sys, onclick: goTop }),
+        init ? h('span', { text: init.eventName[state.lang] }) : ''
+      );
+      document.title = init ? init.eventName[state.lang] || init.eventName.ja : t('siteName');
+      const dev = document.getElementById('dev');
+      dev.hidden = !info || info.production;
+      dev.textContent = t('devBanner');
+      const footer = document.getElementById('footer');
+      footer.textContent = '';
+      if (info && info.contact) footer.appendChild(contactLine(info.contact));
+      if (info) footer.appendChild(h('div', { text: 'v' + info.version }));
+
+      const app = document.getElementById('app');
+      app.textContent = '';
+      if (state.view === 'loading') app.appendChild(h('p', { class: 'hint', style: 'margin-top:32px', text: t('loading') }));
+      else if (state.view === 'fatal') app.append(h('h1', { text: t('titleNew') }), h('div', { class: 'box err', text: t('x_' + state.fatal) }), resendLink());
+      else if (state.view === 'calls') app.append(...renderCalls());
+      else if (state.view === 'notice') app.append(...renderNotice());
+      else if (state.view === 'done') app.append(...renderDone());
+      else if (state.view === 'resend') app.append(...renderResend());
+      else app.append(...renderForm());
+    }
+
+    /**
+     * 問い合わせ先の表示。URL（http/https）ならフォームへのリンク、メールアドレスなら mailto のリンク、
+     * それ以外はそのまま文字で出す。javascript: などはリンクにしない。
+     */
+    function contactLine(contact) {
+      const v = String(contact).trim();
+      let link = null;
+      if (/^https?:\/\/[^\s<>"]+$/i.test(v)) link = h('a', { href: v, target: '_blank', rel: 'noopener', text: t('contactForm') });
+      else if (/^[^\s@<>()",;:]+@[^\s@<>()",;:]+\.[^\s@<>()",;:]+$/.test(v)) link = h('a', { href: 'mailto:' + v, text: v });
+      return h('div', {}, t('contactLabel'), link || v);
+    }
+
+    function periodsList() {
+      const d = state.init.deadlines;
+      const L = state.lang;
+      const ms = state.manuscriptDeadline ? state.manuscriptDeadline[L] : d.manuscript[L];
+      const items = [];
+      if (state.mode === 'new') items.push(t('periodApply', { apply: d.apply[L] }));
+      items.push(t('periodManuscript', { manuscript: ms }));
+      if (state.mode === 'edit') items.push(t('periodTypeChange', { apply: d.apply[L] }));
+      return h('ul', { class: 'periods' }, items.map((s) => h('li', { text: s })));
+    }
+
+    function renderNotice() {
+      const d = state.init.deadlines;
+      const phase = state.init.phase;
+      let text;
+      if (!state.init.isPublic) text = t('noticeNotPublic');
+      else if (phase === 'before') text = t('noticeBefore', { start: d.applyStart[state.lang] });
+      else if (phase === 'manuscript') text = t('noticeClosedNew');
+      else if (phase === 'closed') text = t('noticeClosedAll');
+      else text = t('noticeUnconfigured');
+      const out = [h('h1', { text: t('titleNew') }), h('div', { class: 'box info', text: text })];
+      if (phase === 'manuscript') out.push(resendLink());
+      if (materialsFor('').length && phase !== 'closed') out.push(renderMaterialsCard(''));
+      out.push(callsLink());
+      return out;
+    }
+
+    // ---------- 募集の一覧 ----------
+    function phaseLabel(phase) {
+      return t('phase_' + (['before', 'apply', 'manuscript', 'closed'].indexOf(phase) >= 0 ? phase : 'unconfigured'));
+    }
+
+    function renderCalls() {
+      const calls = (state.sys && state.sys.calls) || [];
+      const L = state.lang;
+      const out = [h('h1', { text: t('callsTitle') })];
+      if (!calls.length) {
+        out.push(h('div', { class: 'box info', text: t('callsNone') }));
+      }
+      calls.forEach((c) => {
+        out.push(h('section', { class: 'card' },
+          h('h2', { text: c.name[L] }),
+          h('p', { class: 'muted', text: phaseLabel(c.phase) }),
+          h('ul', { class: 'periods' },
+            h('li', { text: t('periodApply', { apply: c.deadlines.apply[L] }) }),
+            h('li', { text: t('callManuscript', { manuscript: c.deadlines.manuscript[L] }) })
+          ),
+          h('p', { style: 'margin:12px 0 0' },
+            h('button', { type: 'button', class: c.phase === 'apply' ? 'primary' : 'add', text: c.phase === 'apply' ? t('callApply') : t('callOpen'), onclick: () => openCall(c.id) })
+          )
+        ));
+      });
+      out.push(resendLink());
+      return out;
+    }
+
+    /** 一覧へ戻るリンク（公開中の募集が2つ以上あるときだけ） */
+    function callsLink() {
+      if (!state.sys) return null;
+      return h('p', { class: 'muted' }, h('button', { type: 'button', class: 'link', text: t('backToCalls'), onclick: goTop }));
+    }
+
+    /** トップ（募集の一覧）へ。編集中の内容は保存されないので、編集画面からは確認する */
+    function goTop() {
+      if (!state.sys) return;
+      if (state.view === 'form' && isDirty() && !window.confirm(t('leaveConfirm'))) return;
+      state.view = 'calls';
+      state.errors = [];
+      state.topError = null;
+      state.saved = null;
+      render();
+      window.scrollTo(0, 0);
+    }
+
+    /** 募集を開く（申込画面か、期間外のお知らせ） */
+    async function openCall(callId) {
+      state.view = 'loading';
+      state.errors = [];
+      state.topError = null;
+      state.saved = null;
+      render();
+      try {
+        state.init = await call('api_init', callId);
+        state.mode = 'new';
+        if (state.init.isPublic && state.init.phase === 'apply') {
+          setForm(emptyForm());
+          state.view = 'form';
+        } else {
+          state.view = 'notice';
+        }
+      } catch (e) {
+        state.fatal = parseError(e).code;
+        state.view = 'fatal';
+      }
+      render();
+      window.scrollTo(0, 0);
+    }
+
+    function renderDone() {
+      const d = state.done;
+      const input = h('input', { type: 'text', readonly: true, value: d.editUrl, onfocus: (e) => e.target.select() });
+      const btn = h('button', {
+        type: 'button', class: 'add', text: t('copy'),
+        onclick: () => {
+          input.select();
+          let ok = false;
+          try { ok = document.execCommand('copy'); } catch (x) { ok = false; }
+          if (navigator.clipboard) navigator.clipboard.writeText(d.editUrl).then(() => (btn.textContent = t('copied')), () => {});
+          if (ok) btn.textContent = t('copied');
+        },
+      });
+      return [
+        h('h1', { text: t('doneTitle') }),
+        h('div', { class: 'card' },
+          h('p', { text: t('doneId', { id: d.id }) }),
+          h('div', { class: 'label', text: t('doneUrl') }),
+          h('div', { class: 'urlbox' }, input, btn),
+          h('p', { class: 'hint', style: 'margin-top:6px', text: t('doneUrlHint') }),
+          h('p', {}, h('a', { href: d.editUrl, text: t('openEdit') })),
+          h('div', { class: d.mailed ? 'box ok' : 'box warn', text: d.mailed ? t('doneMailOk') : t('doneMailNg') })
+        ),
+        callsLink(),
+      ];
+    }
+
+    function errorsFor(key) {
+      return state.errors.filter((e) => e.field === key);
+    }
+    function errorText(e) {
+      return t('e_' + e.code, { max: e.max });
+    }
+    function tag(required) {
+      return h('span', { class: 'tag ' + (required ? 'req' : 'opt'), text: required ? t('required') : t('optional') });
+    }
+
+    /** 1行入力（obj[prop] と結びつける） */
+    function textField(key, label, obj, prop, opts) {
+      opts = opts || {};
+      const errs = errorsFor(key);
+      const input = h(opts.multiline ? 'textarea' : 'input', {
+        type: opts.multiline ? undefined : opts.type || 'text',
+        value: obj[prop] || '',
+        maxlength: opts.max,
+        disabled: opts.disabled || !canEdit() || state.sending,
+        autocomplete: opts.autocomplete || 'off',
+        'aria-invalid': errs.length ? 'true' : undefined,
+        oninput: (e) => {
+          obj[prop] = e.target.value;
+          if (opts.onchange) opts.onchange();
+        },
+      });
+      return h('div', { class: 'field' + (errs.length ? ' invalid' : '') },
+        h('label', {}, label, opts.noTag ? null : tag(opts.required)),
+        opts.hint ? h('p', { class: 'hint', text: opts.hint }) : null,
+        input,
+        errs.map((e) => h('div', { class: 'msg', text: errorText(e) }))
+      );
+    }
+
+    function rowTools(list, i, onRemove) {
+      const disabled = !canEdit() || state.sending;
+      const move = (to) => {
+        const [x] = list.splice(i, 1);
+        list.splice(to, 0, x);
+        render();
+      };
+      return h('span', { class: 'tools' },
+        h('button', { type: 'button', title: t('moveUp'), 'aria-label': t('moveUp'), disabled: disabled || i === 0, onclick: () => move(i - 1), text: '↑' }),
+        h('button', { type: 'button', title: t('moveDown'), 'aria-label': t('moveDown'), disabled: disabled || i === list.length - 1, onclick: () => move(i + 1), text: '↓' }),
+        h('button', { type: 'button', title: t('remove'), 'aria-label': t('remove'), disabled: disabled || list.length === 1, onclick: onRemove, text: '✕' })
+      );
+    }
+
+    function renderForm() {
+      const f = state.form;
+      const r = rules();
+      const edit = state.mode === 'edit';
+      const editable = canEdit();
+      const out = [h('h1', { text: edit ? t('titleEdit') : t('titleNew') })];
+
+      // 期限と状態
+      const status = h('div', { class: 'card' });
+      if (edit) {
+        status.appendChild(h('dl', { class: 'readonly' },
+          h('dt', { text: t('talkId') }), h('dd', { text: state.talk.id }),
+          h('dt', { text: t('updatedAt') }), h('dd', { text: state.talk.updatedAt || state.talk.appliedAt })
+        ));
+      }
+      status.appendChild(periodsList());
+      if (!edit) status.append(resendLink());
+      status.append(callsLink() || '');
+      out.push(status);
+
+      // お知らせ・エラー
+      if (edit && state.adminMode) out.push(h('div', { class: 'box warn', text: t('adminMode') }));
+      if (state.saved) {
+        const base = state.saved.text || t('savedOk');
+        out.push(h('div', { class: state.saved.mailed ? 'box ok' : 'box warn', text: state.saved.mailed ? base : base + ' ' + t('mailFailed') }));
+      }
+      if (state.topError) out.push(h('div', { class: 'box err', text: t('x_' + state.topError) }));
+      if (state.errors.length) out.push(h('div', { class: 'box err' }, h('strong', { text: t('errorsTitle') })));
+      if (edit && state.talk.status === '取下げ') out.push(h('div', { class: 'box warn', text: t('withdrawn') }));
+      else if (edit && !editable) out.push(h('div', { class: 'box warn', text: t('editClosed') }));
+
+      if (edit) out.push(renderManuscript());
+      else if (materialsFor(f.type).length) out.push(renderMaterialsCard(f.type));
+
+      // 代表者
+      const contact = h('section', { class: 'card' }, h('h2', { text: t('secContact') }), h('p', { class: 'hint', text: t('secContactHint') }));
+      if (edit) {
+        contact.appendChild(h('dl', { class: 'readonly' },
+          h('dt', { text: t('contactName') }), h('dd', { text: f.contactName }),
+          h('dt', { text: t('contactEmail') }), h('dd', { text: f.contactEmail })
+        ));
+        contact.appendChild(h('p', { class: 'hint', text: t('contactLocked') }));
+      } else {
+        contact.append(
+          textField('contactName', t('contactName'), f, 'contactName', { required: true, max: 100, autocomplete: 'name' }),
+          h('div', { class: 'grid2' },
+            textField('contactEmail', t('contactEmail'), f, 'contactEmail', { required: true, type: 'email', max: 254, autocomplete: 'email' }),
+            textField('contactEmail2', t('contactEmail2'), f, 'contactEmail2', { required: true, type: 'email', max: 254 })
+          )
+        );
+      }
+      if (r.memberNo !== '表示しない') {
+        contact.appendChild(textField('memberNo', t('memberNo'), f, 'memberNo', { required: r.memberNo === '必須', max: 50, hint: t('memberNoHint') }));
+      }
+      out.push(contact);
+
+      // 講演
+      const talk = h('section', { class: 'card' }, h('h2', { text: t('secTalk') }));
+      const types = enabledTypes();
+      if (types.length > 1) {
+        const typeLocked = edit && !state.can.editType;
+        const errs = errorsFor('type');
+        talk.appendChild(h('div', { class: 'field types' + (errs.length ? ' invalid' : '') },
+          h('span', { class: 'label' }, t('type'), tag(true)),
+          typeLocked ? h('p', { class: 'hint', text: t('typeLocked') }) : null,
+          types.map((ty) => h('label', {},
+            h('input', {
+              type: 'radio', name: 'type', value: ty.code, checked: f.type === ty.code,
+              disabled: typeLocked || !editable || state.sending,
+              onchange: () => { f.type = ty.code; render(); }, // 種別で配布物が変わるので描き直す
+            }),
+            ' ' + typeName(ty),
+            (state.lang === 'en' ? ty.descriptionEn : ty.description) ? h('small', { text: state.lang === 'en' ? ty.descriptionEn : ty.description }) : null
+          )),
+          errs.map((e) => h('div', { class: 'msg', text: errorText(e) }))
+        ));
+      }
+      const titleJa = textField('title', t('title'), f, 'title', { required: r.jaReq, max: 300 });
+      const titleEn = r.enShown ? textField('titleEn', t('titleEn'), f, 'titleEn', { required: r.enReq, max: 300 }) : null;
+      if (state.lang === 'en') talk.append(...[titleEn, titleJa].filter(Boolean));
+      else talk.append(...[titleJa, titleEn].filter(Boolean));
+      out.push(talk);
+
+      // 所属
+      const affSec = h('section', { class: 'card' }, h('h2', { text: t('secAffs') }), h('p', { class: 'hint', text: t('secAffsHint') }));
+      errorsFor('affs').forEach((e) => affSec.appendChild(h('div', { class: 'msg', text: errorText(e) })));
+      f.affs.forEach((a, i) => {
+        const nameJa = textField('affs.' + i + '.name', t('affName'), a, 'name', { required: r.jaReq, max: 200, onchange: updatePreview });
+        const nameEn = r.enShown ? textField('affs.' + i + '.nameEn', t('affNameEn'), a, 'nameEn', { required: r.enReq, max: 200, onchange: updatePreview }) : null;
+        affSec.appendChild(h('div', { class: 'row' },
+          h('div', { class: 'row-head' },
+            h('span', { class: 'num', text: String(i + 1) }),
+            rowTools(f.affs, i, () => {
+              f.affs.splice(i, 1);
+              f.authors.forEach((au) => (au.aff = au.aff.filter((u) => u !== a.uid)));
+              render();
+            })
+          ),
+          h('div', { class: r.enShown ? 'grid2' : '' }, ...(state.lang === 'en' ? [nameEn, nameJa] : [nameJa, nameEn]).filter(Boolean))
+        ));
+      });
+      if (editable) {
+        affSec.appendChild(h('button', {
+          type: 'button', class: 'add', text: t('addAff'), disabled: state.sending || f.affs.length >= state.init.limits.AFFS,
+          onclick: () => { f.affs.push({ uid: newUid(), name: '', nameEn: '' }); render(); },
+        }));
+      }
+      out.push(affSec);
+
+      // 著者
+      const auSec = h('section', { class: 'card' }, h('h2', { text: t('secAuthors') }), h('p', { class: 'hint', text: t('secAuthorsHint') }));
+      errorsFor('authors').concat(errorsFor('presenter')).forEach((e) => auSec.appendChild(h('div', { class: 'msg', text: errorText(e) })));
+      f.authors.forEach((a, i) => {
+        const nameJa = textField('authors.' + i + '.name', t('authorName'), a, 'name', { required: r.jaReq, max: 100, onchange: updatePreview });
+        const nameEn = r.enShown ? textField('authors.' + i + '.nameEn', t('authorNameEn'), a, 'nameEn', { required: r.enReq, max: 100, onchange: updatePreview }) : null;
+        const affErrs = errorsFor('authors.' + i + '.aff');
+        const disabled = !editable || state.sending;
+        auSec.appendChild(h('div', { class: 'row' + (affErrs.length ? ' invalid' : '') },
+          h('div', { class: 'row-head' },
+            h('span', { class: 'num', text: String(i + 1) }),
+            rowTools(f.authors, i, () => {
+              const wasPresenter = a.presenter;
+              f.authors.splice(i, 1);
+              if (wasPresenter && f.authors.length) f.authors[0].presenter = true;
+              render();
+            })
+          ),
+          h('div', { class: r.enShown ? 'grid2' : '' }, ...(state.lang === 'en' ? [nameEn, nameJa] : [nameJa, nameEn]).filter(Boolean)),
+          h('div', { class: 'checks' },
+            h('span', { class: 'label', style: 'margin:0', text: t('authorAffs') }),
+            f.affs.map((af, j) => h('label', { title: af.name || af.nameEn },
+              h('input', {
+                type: 'checkbox', checked: a.aff.indexOf(af.uid) >= 0, disabled: disabled,
+                onchange: (e) => {
+                  a.aff = e.target.checked ? a.aff.concat([af.uid]) : a.aff.filter((u) => u !== af.uid);
+                  updatePreview();
+                },
+              }),
+              String(j + 1)
+            )),
+            h('label', { style: 'margin-left:auto' },
+              h('input', {
+                type: 'radio', name: 'presenter', checked: a.presenter, disabled: disabled,
+                onchange: () => { f.authors.forEach((x) => (x.presenter = x === a)); updatePreview(); },
+              }),
+              t('presenter')
+            )
+          ),
+          affErrs.map((e) => h('div', { class: 'msg', text: errorText(e) }))
+        ));
+      });
+      if (editable) {
+        auSec.appendChild(h('button', {
+          type: 'button', class: 'add', text: t('addAuthor'), disabled: state.sending || f.authors.length >= state.init.limits.AUTHORS,
+          onclick: () => {
+            f.authors.push({ uid: newUid(), name: '', nameEn: '', aff: f.affs.length === 1 ? [f.affs[0].uid] : [], presenter: false });
+            render();
+          },
+        }));
+      }
+      auSec.appendChild(h('div', { class: 'preview', id: 'preview' }));
+      out.push(auSec);
+
+      // その他
+      const other = h('section', { class: 'card' }, h('h2', { text: t('secOther') }));
+      if (r.abstract !== '表示しない') {
+        other.appendChild(textField('abstract', t('abstract'), f, 'abstract', { required: r.abstract === '必須', multiline: true, max: state.init.limits.ABSTRACT }));
+      }
+      other.appendChild(textField('note', t('note'), f, 'note', { required: false, multiline: true, max: state.init.limits.NOTE, hint: t('noteHint') }));
+      out.push(other);
+
+      // 同意（新規のみ）
+      if (!edit) {
+        const errs = errorsFor('consent');
+        out.push(h('section', { class: 'card' + (errs.length ? ' invalid' : '') },
+          h('h2', { text: t('secConsent') }),
+          h('div', { class: 'purpose', text: state.init.purpose[state.lang] }),
+          h('div', { class: 'checks', style: 'margin-top:10px' },
+            h('label', {},
+              h('input', { type: 'checkbox', checked: f.consent, disabled: state.sending, onchange: (e) => (f.consent = e.target.checked) }),
+              t('consent'), tag(true)
+            )
+          ),
+          errs.map((e) => h('div', { class: 'msg', text: errorText(e) }))
+        ));
+      }
+
+      if (editable) {
+        out.push(h('div', { class: 'submit' },
+          h('button', { type: 'button', class: 'primary', disabled: state.sending, onclick: submit, text: state.sending ? t('sending') : edit ? t('submitEdit') : t('submitNew') })
+        ));
+      }
+      if (edit && state.can.withdraw) out.push(renderWithdraw());
+      setTimeout(updatePreview, 0);
+      return out;
+    }
+
+    function scrollToId(id) {
+      const el = document.getElementById(id);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    function resendLink() {
+      return h('p', { class: 'muted' },
+        h('button', { type: 'button', class: 'link', text: t('resendLink'), onclick: goResend })
+      );
+    }
+
+    // ---------- 配布物 ----------
+    function materialsFor(typeCode) {
+      return (state.init.materials || []).filter((m) => !m.types.length || !typeCode || m.types.indexOf(typeCode) >= 0);
+    }
+
+    function materialsList(typeCode) {
+      const list = materialsFor(typeCode);
+      if (!list.length) return null;
+      return h('ul', { class: 'files' }, list.map((m) => h('li', {},
+        h('button', { type: 'button', class: 'link', text: state.lang === 'en' ? m.nameEn || m.name : m.name, onclick: () => downloadMaterial(m) }),
+        h('span', { class: 'muted', text: '  ' + m.fileName })
+      )));
+    }
+
+    function renderMaterialsCard(typeCode) {
+      return h('section', { class: 'card' }, h('h2', { text: t('secMaterials') }), materialsList(typeCode));
+    }
+
+    async function downloadMaterial(m) {
+      try {
+        saveFile(await call('api_downloadMaterial', state.init.call, m.key, BOOT.id, BOOT.k));
+      } catch (e) {
+        state.topError = parseError(e).code;
+        render();
+        window.scrollTo(0, 0);
+      }
+    }
+
+    // ---------- 原稿 ----------
+    function renderManuscript() {
+      const ms = state.talk.manuscript;
+      const ty = typeOf(state.talk.type);
+      const rule = ty ? ty.manuscript : '必須';
+      const limit = ty && ty.pageLimit ? ty.pageLimit : 0;
+      const sec = h('section', { class: 'card', id: 'manuscript' }, h('h2', { text: t('secManuscript') }));
+      if (rule === '不要') {
+        sec.appendChild(h('p', { class: 'hint', text: t('msNotNeeded') }));
+        return sec;
+      }
+      sec.appendChild(h('p', { class: 'hint', text: t(rule === '必須' ? 'msRequiredHint' : 'msOptionalHint', { max: state.init.manuscriptMaxMB }) + (limit ? ' ' + t('msPageLimit', { limit: limit }) : '') }));
+      if (ms.version) {
+        sec.appendChild(h('dl', { class: 'readonly' },
+          h('dt', { text: t('msCurrent') }),
+          h('dd', {}, t('msVersion', { v: ms.version, at: ms.submittedAt }), '　',
+            h('button', { type: 'button', class: 'link', text: t('msDownload'), onclick: downloadManuscript })),
+          h('dt', { text: t('msPages') }),
+          h('dd', { text: ms.pages ? String(ms.pages) : t('msPagesUnknown') })
+        ));
+        if (limit && ms.pages > limit) sec.appendChild(h('div', { class: 'box warn', text: t('msOver', { pages: ms.pages, limit: limit }) }));
+      } else {
+        sec.appendChild(h('div', { class: 'box ' + (rule === '必須' ? 'warn' : 'info'), text: t('msNone') }));
+      }
+      if (state.ms.message) sec.appendChild(h('div', { class: 'box ' + state.ms.message.kind, text: state.ms.message.text }));
+      if (state.can.manuscript) {
+        const input = h('input', { type: 'file', accept: 'application/pdf,.pdf', disabled: state.ms.busy });
+        sec.appendChild(h('div', { class: 'field' }, h('label', { text: ms.version ? t('msReplace') : t('msSelect') }), input));
+        sec.appendChild(h('button', {
+          type: 'button', class: 'primary', disabled: state.ms.busy,
+          text: state.ms.busy ? t('sending') : t('msUpload'),
+          onclick: () => uploadManuscript(input.files[0]),
+        }));
+      } else {
+        sec.appendChild(h('p', { class: 'hint', text: t('msClosed') }));
+      }
+      const mats = materialsList(state.talk.type);
+      if (mats) sec.append(h('div', { class: 'label', style: 'margin-top:18px', text: t('secMaterials') }), mats);
+      return sec;
+    }
+
+    /** サーバーからの講演の情報を反映する。keepForm なら入力途中のフォームは消さない */
+    function applyTalkResponse(res, keepForm) {
+      state.talk = res.talk;
+      state.can = res.can;
+      state.manuscriptDeadline = res.manuscriptDeadline;
+      state.adminMode = !!res.adminMode;
+      if (!keepForm) setForm(formFromTalk(res.talk));
+    }
+
+    /** フォームを置き換え、未保存の変更を判定するための控えを取る */
+    function setForm(form) {
+      state.form = form;
+      state.formSnapshot = formFingerprint();
+    }
+    function formFingerprint() {
+      if (!state.form) return '';
+      const p = payload();
+      delete p.lang; // 言語の切替は変更に数えない
+      return JSON.stringify(p);
+    }
+    function isDirty() {
+      return !!state.form && canEdit() && formFingerprint() !== state.formSnapshot;
+    }
+
+    async function uploadManuscript(file) {
+      if (state.ms.busy) return;
+      const show = (kind, text) => {
+        state.ms.message = { kind: kind, text: text };
+        render();
+        scrollToId('manuscript');
+      };
+      if (!file) return show('err', t('msChoose'));
+      const max = state.init.manuscriptMaxMB;
+      if (file.size > max * 1048576) return show('err', t('x_file_too_big', { maxMB: max }));
+      if (!/\.pdf$/i.test(file.name)) return show('err', t('x_not_pdf'));
+      state.ms.busy = true;
+      state.ms.message = null;
+      render();
+      try {
+        const data = await readAsBase64(file);
+        const res = await call('api_uploadManuscript', BOOT.id, BOOT.k, { data: data }, state.lang);
+        applyTalkResponse(res, true);
+        const u = res.uploaded;
+        let text = t('msUploaded', { v: u.version });
+        if (u.over) text += ' ' + t('msOver', { pages: u.pages, limit: u.pageLimit });
+        if (!res.mailed) text += ' ' + t('mailFailed');
+        state.ms.message = { kind: u.over || !res.mailed ? 'warn' : 'ok', text: text };
+      } catch (e) {
+        state.ms.message = { kind: 'err', text: errorMessage(parseError(e)) };
+      }
+      state.ms.busy = false;
+      render();
+      scrollToId('manuscript');
+    }
+
+    async function downloadManuscript() {
+      try {
+        saveFile(await call('api_downloadManuscript', BOOT.id, BOOT.k));
+      } catch (e) {
+        state.ms.message = { kind: 'err', text: errorMessage(parseError(e)) };
+        render();
+        scrollToId('manuscript');
+      }
+    }
+
+    // ---------- 取下げ ----------
+    function renderWithdraw() {
+      const sec = h('section', { class: 'card', id: 'withdraw' }, h('h2', { text: t('secWithdraw') }), h('p', { class: 'hint', text: t('withdrawHint') }));
+      if (!state.withdrawConfirm) {
+        sec.appendChild(h('button', {
+          type: 'button', class: 'add danger', text: t('withdraw'), disabled: state.sending,
+          onclick: () => { state.withdrawConfirm = true; render(); scrollToId('withdraw'); },
+        }));
+      } else {
+        sec.append(
+          h('div', { class: 'box err', text: t('withdrawConfirm') }),
+          h('button', { type: 'button', class: 'primary danger', disabled: state.sending, text: state.sending ? t('sending') : t('withdrawYes'), onclick: withdraw }),
+          h('button', { type: 'button', class: 'add', disabled: state.sending, text: t('withdrawNo'), onclick: () => { state.withdrawConfirm = false; render(); } })
+        );
+      }
+      return sec;
+    }
+
+    async function withdraw() {
+      if (state.sending) return;
+      state.sending = true;
+      state.topError = null;
+      state.saved = null;
+      render();
+      try {
+        const res = await call('api_withdraw', BOOT.id, BOOT.k, state.lang);
+        applyTalkResponse(res);
+        state.saved = { mailed: res.mailed, text: t('withdrawnDone') };
+      } catch (e) {
+        state.topError = parseError(e).code;
+      }
+      state.sending = false;
+      state.withdrawConfirm = false;
+      render();
+      window.scrollTo(0, 0);
+    }
+
+    // ---------- 編集用URLの再発行 ----------
+    function goResend() {
+      state.backView = state.view;
+      state.view = 'resend';
+      render();
+      window.scrollTo(0, 0);
+    }
+
+    function renderResend() {
+      const r = state.resend;
+      const out = [h('h1', { text: t('resendTitle') })];
+      if (r.sent) {
+        out.push(h('div', { class: 'box ok', text: t('resendSent') }));
+        return out;
+      }
+      const fieldErr = r.error && r.error.field ? r.error : null;
+      out.push(h('section', { class: 'card' },
+        h('p', { class: 'hint', text: t('resendHint') }),
+        h('div', { class: 'field' + (fieldErr ? ' invalid' : '') },
+          h('label', { text: t('contactEmail') }),
+          h('input', { type: 'email', value: r.email, autocomplete: 'email', maxlength: 254, disabled: r.busy, oninput: (e) => (r.email = e.target.value) }),
+          fieldErr ? h('div', { class: 'msg', text: errorText(fieldErr) }) : null
+        ),
+        r.error && !r.error.field ? h('div', { class: 'box err', text: r.error.text }) : null,
+        h('button', { type: 'button', class: 'primary', disabled: r.busy, text: r.busy ? t('sending') : t('resendSubmit'), onclick: resend })
+      ));
+      if (state.backView && state.backView !== 'resend' && state.backView !== 'loading') {
+        out.push(h('p', {}, h('button', { type: 'button', class: 'link', text: t('back'), onclick: () => { state.view = state.backView; render(); } })));
+      }
+      out.push(callsLink());
+      return out;
+    }
+
+    async function resend() {
+      const r = state.resend;
+      if (r.busy) return;
+      r.busy = true;
+      r.error = null;
+      render();
+      try {
+        await call('api_resend', r.email, state.lang);
+        r.sent = true;
+      } catch (e) {
+        const pe = parseError(e);
+        r.error = pe.code === 'invalid' && Array.isArray(pe.detail) ? pe.detail[0] : { text: errorMessage(pe) };
+      }
+      r.busy = false;
+      render();
+    }
+
+    /** 著者表記のプレビューだけを書き換える（入力中にフォーカスを失わないように） */
+    function updatePreview() {
+      const box = document.getElementById('preview');
+      if (!box || !state.form) return;
+      const f = state.form;
+      const en = state.lang === 'en';
+      const pick = (o) => (en ? o.nameEn || o.name : o.name || o.nameEn) || '—';
+      const index = {};
+      f.affs.forEach((a, i) => (index[a.uid] = i + 1));
+      const authors = f.authors.map((a) => {
+        const nums = a.aff.map((u) => index[u]).filter(Boolean).sort((x, y) => x - y);
+        return (a.presenter ? (en ? '*' : '○') : '') + pick(a) + nums.map(sup).join('˒');
+      }).join(', ');
+      const affs = f.affs.map((a, i) => sup(i + 1) + pick(a)).join(', ');
+      box.textContent = '';
+      box.append(
+        h('div', { class: 'muted', text: t('preview') + '（' + t('presenterMark') + '）' }),
+        h('div', { text: authors }),
+        h('div', { text: affs })
+      );
+    }
+
+    // ==================== 操作 ====================
+    async function submit() {
+      if (state.sending) return;
+      state.sending = true;
+      state.errors = [];
+      state.topError = null;
+      state.saved = null;
+      render();
+      try {
+        if (state.mode === 'new') {
+          const res = await call('api_apply', state.init.call, payload());
+          state.done = res;
+          state.view = 'done';
+        } else {
+          const res = await call('api_update', BOOT.id, BOOT.k, payload());
+          applyTalkResponse(res);
+          state.saved = { mailed: res.mailed };
+        }
+      } catch (e) {
+        const pe = parseError(e);
+        if (pe.code === 'invalid' && Array.isArray(pe.detail)) state.errors = pe.detail;
+        else state.topError = pe.code;
+      }
+      state.sending = false;
+      render();
+      const first = document.querySelector('.invalid');
+      if (state.errors.length && first) first.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      else window.scrollTo(0, 0);
+    }
+
+    function setLang(lang) {
+      if (state.lang === lang) return;
+      state.lang = lang;
+      render();
+    }
+
+    async function start() {
+      document.querySelectorAll('#langs button').forEach((b) => b.addEventListener('click', () => setLang(b.dataset.lang)));
+      const browserJa = /^ja\b/i.test(navigator.language || '');
+      state.lang = BOOT.lang || (browserJa ? 'ja' : 'en');
+      render();
+      try {
+        state.sys = await call('api_listCalls');
+        if (BOOT.page === 'resend') {
+          state.view = 'resend';
+        } else if (BOOT.id && BOOT.k) {
+          const res = await call('api_getTalk', BOOT.id, BOOT.k);
+          state.init = await call('api_init', res.talk.call, BOOT.id, BOOT.k);
+          state.mode = 'edit';
+          applyTalkResponse(res);
+          if (!BOOT.lang) state.lang = res.talk.lang === 'en' ? 'en' : 'ja';
+          state.view = 'form';
+        } else if (BOOT.badLink) {
+          state.fatal = 'not_found';
+          state.view = 'fatal';
+        } else if (BOOT.call) {
+          return openCall(BOOT.call);
+        } else if (state.sys.calls.length === 1) {
+          return openCall(state.sys.calls[0].id); // 公開中の募集が1つなら一覧を飛ばす
+        } else {
+          state.view = 'calls';
+        }
+      } catch (e) {
+        state.fatal = parseError(e).code;
+        state.view = 'fatal';
+      }
+      render();
+    }
+
+    start();
+  </script>
+</body>
+</html>
