@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- 講演投稿システム 版 0.11.0（tools/build-web.js で作ったもの。直すときは src を直して作り直す） -->
+<!-- 講演投稿システム 版 0.12.0（tools/build-web.js で作ったもの。直すときは src を直して作り直す） -->
 <html>
 <head>
   <meta charset="utf-8">
@@ -46,6 +46,7 @@
     h2 { font-size: 18px; margin: 0 0 4px; }
     .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 20px; margin: 16px 0; }
     .hint { color: var(--muted); font-size: 14px; margin: 0 0 12px; }
+    .subcard { border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; margin: 12px 0 16px; }
     .periods { margin: 0; padding-left: 20px; color: var(--muted); font-size: 14px; }
     .box { border-radius: 8px; padding: 12px 16px; margin: 16px 0; }
     .box.err { background: var(--danger-weak); color: var(--danger); }
@@ -278,6 +279,17 @@
 
       secMaterials: '配布物（原稿テンプレートなど）',
       secManuscript: '原稿',
+      crTitle: '著作権譲渡契約書',
+      crHint: '原稿の提出の前に、著作権譲渡契約書の提出が必要です。様式をダウンロードし、著作者の代表者が署名（自筆署名または電子署名）したものを、PDFで提出してください。',
+      crForm: '著作権譲渡契約書の様式（PDF）をダウンロード',
+      crNone: '著作権譲渡契約書はまだ提出されていません。',
+      crDone: '著作権譲渡契約書は提出済みです（{at}）。',
+      crSelect: '署名済みのPDFファイルを選ぶ',
+      crReplace: '差し替えるPDFファイルを選ぶ',
+      crUpload: '著作権譲渡契約書を提出',
+      crUploaded: '著作権譲渡契約書を受け付けました。続けて原稿を提出してください。',
+      crFirst: '著作権譲渡契約書を提出すると、原稿を提出できるようになります。',
+      x_copyright_required: '原稿の前に、著作権譲渡契約書を提出してください。',
       msNotNeeded: 'この発表種別では原稿の提出は不要です。',
       msRequiredHint: 'PDF（{max}MBまで）で提出してください。締切までは何度でも差し替えられ、最後に提出した版が使われます。',
       msOptionalHint: '原稿の提出は任意です。PDF（{max}MBまで）で提出してください。締切までは何度でも差し替えられます。',
@@ -446,6 +458,17 @@
 
       secMaterials: 'Downloads (manuscript templates, etc.)',
       secManuscript: 'Manuscript',
+      crTitle: 'Copyright transfer agreement',
+      crHint: 'Before submitting your manuscript, please submit the copyright transfer agreement. Download the form, have it signed (handwritten or electronic signature) by the representative of the authors, and submit it as a PDF.',
+      crForm: 'Download the copyright transfer agreement form (PDF)',
+      crNone: 'The copyright transfer agreement has not been submitted yet.',
+      crDone: 'The copyright transfer agreement has been submitted ({at} JST).',
+      crSelect: 'Choose the signed PDF file',
+      crReplace: 'Choose a PDF file to replace it',
+      crUpload: 'Submit the agreement',
+      crUploaded: 'The copyright transfer agreement has been received. Please submit your manuscript next.',
+      crFirst: 'You can submit your manuscript after submitting the copyright transfer agreement.',
+      x_copyright_required: 'Please submit the copyright transfer agreement before the manuscript.',
       msNotNeeded: 'No manuscript is required for this presentation type.',
       msRequiredHint: 'Submit a PDF (up to {max} MB). You can replace it any number of times until the deadline; the last version will be used.',
       msOptionalHint: 'A manuscript is optional. Submit a PDF (up to {max} MB). You can replace it until the deadline.',
@@ -512,6 +535,7 @@
       sending: false,
       fatal: null,
       ms: { busy: false, message: null }, // 原稿 { kind: ok|warn|err, text }
+      cr: { busy: false, message: null }, // 著作権譲渡契約書
       withdrawConfirm: false,
       resend: { email: '', sent: false, error: null, busy: false },
     };
@@ -1160,8 +1184,14 @@
       } else {
         sec.appendChild(h('div', { class: 'box ' + (rule === '必須' ? 'warn' : 'info'), text: t('msNone') }));
       }
+      // 著作権譲渡契約書を求める講演は、契約書を出すまで原稿を出せない
+      const cr = state.copyright || { required: false };
+      const crMissing = cr.required && !state.talk.copyright.submittedAt;
+      if (cr.required) sec.appendChild(renderCopyright());
       if (state.ms.message) sec.appendChild(h('div', { class: 'box ' + state.ms.message.kind, text: state.ms.message.text }));
-      if (state.can.manuscript) {
+      if (state.can.manuscript && crMissing) {
+        sec.appendChild(h('p', { class: 'hint', text: t('crFirst') }));
+      } else if (state.can.manuscript) {
         const input = h('input', { type: 'file', accept: 'application/pdf,.pdf', disabled: state.ms.busy });
         sec.appendChild(h('div', { class: 'field' }, h('label', { text: ms.version ? t('msReplace') : t('msSelect') }), input));
         sec.appendChild(h('button', {
@@ -1177,10 +1207,60 @@
       return sec;
     }
 
+    /** 著作権譲渡契約書の欄（原稿の欄の中に出す） */
+    function renderCopyright() {
+      const cr = state.copyright;
+      const at = state.talk.copyright.submittedAt;
+      const box = h('div', { class: 'subcard', id: 'copyright' }, h('div', { class: 'label', text: t('crTitle') }));
+      box.appendChild(h('p', { class: 'hint', text: t('crHint') }));
+      if (cr.formUrl) box.appendChild(h('p', {}, h('a', { href: cr.formUrl, target: '_blank', rel: 'noopener noreferrer', text: t('crForm') })));
+      box.appendChild(at
+        ? h('div', { class: 'box ok', text: t('crDone', { at: at }) })
+        : h('div', { class: 'box warn', text: t('crNone') }));
+      if (state.cr.message) box.appendChild(h('div', { class: 'box ' + state.cr.message.kind, text: state.cr.message.text }));
+      if (state.can.manuscript) {
+        const input = h('input', { type: 'file', accept: 'application/pdf,.pdf', disabled: state.cr.busy });
+        box.appendChild(h('div', { class: 'field' }, h('label', { text: at ? t('crReplace') : t('crSelect') }), input));
+        box.appendChild(h('button', {
+          type: 'button', class: 'primary', disabled: state.cr.busy,
+          text: state.cr.busy ? t('sending') : t('crUpload'),
+          onclick: () => uploadCopyright(input.files[0]),
+        }));
+      }
+      return box;
+    }
+
+    async function uploadCopyright(file) {
+      if (state.cr.busy) return;
+      const show = (kind, text) => {
+        state.cr.message = { kind: kind, text: text };
+        render();
+        scrollToId('copyright');
+      };
+      if (!file) return show('err', t('msChoose'));
+      const max = state.init.manuscriptMaxMB;
+      if (file.size > max * 1048576) return show('err', t('x_file_too_big', { maxMB: max }));
+      if (!/\.pdf$/i.test(file.name)) return show('err', t('x_not_pdf'));
+      state.cr.busy = true;
+      state.cr.message = null;
+      render();
+      try {
+        const data = await readAsBase64(file);
+        applyTalkResponse(await call('api_uploadCopyright', BOOT.id, BOOT.k, { data: data }), true);
+        state.cr.message = { kind: 'ok', text: t('crUploaded') };
+      } catch (e) {
+        state.cr.message = { kind: 'err', text: errorMessage(parseError(e)) };
+      }
+      state.cr.busy = false;
+      render();
+      scrollToId('copyright');
+    }
+
     /** サーバーからの講演の情報を反映する。keepForm なら入力途中のフォームは消さない */
     function applyTalkResponse(res, keepForm) {
       state.talk = res.talk;
       state.can = res.can;
+      state.copyright = res.copyright || { required: false, formUrl: '' };
       state.manuscriptDeadline = res.manuscriptDeadline;
       state.adminMode = !!res.adminMode;
       if (!keepForm) setForm(formFromTalk(res.talk));
