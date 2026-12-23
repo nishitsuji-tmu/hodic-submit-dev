@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- 講演投稿システム 版 0.12.0（tools/build-web.js で作ったもの。直すときは src を直して作り直す） -->
+<!-- 講演投稿システム 版 0.14.0（tools/build-web.js で作ったもの。直すときは src を直して作り直す） -->
 <html>
 <head>
   <meta charset="utf-8">
@@ -152,7 +152,7 @@
     })();
     const API_URL = "https://script.google.com/macros/s/AKfycbyTvostBknhjg_zEvL-AubkB6OWx5CF8-z81VM9dO7RgqDP59QvQEVIsiG1sUAUTBw/exec";
   </script>
-  <!-- v0.8.0 -->
+  <!-- v0.14.0 -->
 <script>
   /* 画面の文言。{名前} は差し込み。新しい文言は ja と en の両方に足すこと。 */
   const I18N = {
@@ -267,6 +267,13 @@
       e_too_many: '{max}件までです',
       e_one_presenter: '発表者を1人だけ選んでください',
       e_unused: 'どの著者にも選ばれていない所属です',
+      e_choose: '選んでください',
+      e_bad_choice: '選択肢から選んでください',
+      e_too_many_words: '{max}語以内で入力してください',
+      cfMaxChars: '{max}字以内',
+      cfMaxWords: '{max}語以内',
+      cfCountChars: '{n}字',
+      cfCountWords: '{n}語',
 
       x_closed: '受付期間外のため、保存できませんでした。',
       x_not_found: 'URLが正しくないか、講演が見つかりません。メールでお送りした編集用URLをそのままお使いください。',
@@ -446,6 +453,13 @@
       e_too_many: 'Up to {max} entries',
       e_one_presenter: 'Select exactly one presenter',
       e_unused: 'No author has this affiliation',
+      e_choose: 'Please choose',
+      e_bad_choice: 'Please choose from the options',
+      e_too_many_words: 'Please keep it within {max} words',
+      cfMaxChars: 'Up to {max} characters',
+      cfMaxWords: 'Up to {max} words',
+      cfCountChars: '{n} characters',
+      cfCountWords: '{n} words',
 
       x_closed: 'Could not save: outside the submission period.',
       x_not_found: 'The URL is incorrect or the presentation was not found. Please use the edit URL from your email as is.',
@@ -669,7 +683,26 @@
         affs: [aff],
         authors: [{ uid: newUid(), name: '', nameEn: '', aff: [aff.uid], presenter: true }],
         abstract: '', note: '', consent: false,
+        custom: emptyCustom(),
       };
+    }
+
+    // ---------- 追加の入力欄（募集シートの「項目_○○」列） ----------
+    function customFields() {
+      return (state.init && state.init.customFields) || [];
+    }
+    function emptyCustom() {
+      const o = {};
+      customFields().forEach((fd) => (o[fd.key] = fd.kind === 'checkbox' ? [] : ''));
+      return o;
+    }
+    function customFromTalk(saved) {
+      const o = emptyCustom();
+      customFields().forEach((fd) => {
+        const v = String((saved || {})[fd.key] || '');
+        o[fd.key] = fd.kind === 'checkbox' ? v.split('，').filter((x) => fd.options.indexOf(x) >= 0) : v;
+      });
+      return o;
     }
 
     function formFromTalk(talk) {
@@ -684,6 +717,7 @@
         type: talk.type, contactName: talk.contactName, contactEmail: talk.contactEmail, contactEmail2: '',
         memberNo: talk.memberNo, title: talk.title, titleEn: talk.titleEn,
         affs: affs, authors: authors, abstract: talk.abstract, note: talk.note, consent: true,
+        custom: customFromTalk(talk.custom),
       };
     }
 
@@ -702,6 +736,7 @@
           presenter: a.presenter,
         })),
         abstract: f.abstract, note: f.note, consent: f.consent === true,
+        custom: f.custom || {},
       };
     }
 
@@ -1089,6 +1124,8 @@
 
       // その他
       const other = h('section', { class: 'card' }, h('h2', { text: t('secOther') }));
+      if (!f.custom) f.custom = emptyCustom();
+      customFields().forEach((fd, i) => other.appendChild(renderCustomField(fd, f, i)));
       if (r.abstract !== '表示しない') {
         other.appendChild(textField('abstract', t('abstract'), f, 'abstract', { required: r.abstract === '必須', multiline: true, max: state.init.limits.ABSTRACT }));
       }
@@ -1119,6 +1156,51 @@
       if (edit && state.can.withdraw) out.push(renderWithdraw());
       setTimeout(updatePreview, 0);
       return out;
+    }
+
+    function renderCustomField(fd, f, i) {
+      const en = state.lang === 'en';
+      const key = 'custom.' + fd.key;
+      const label = en ? fd.labelEn || fd.label : fd.label;
+      const disabled = !canEdit() || state.sending;
+      if (fd.kind === 'radio' || fd.kind === 'checkbox') {
+        const errs = errorsFor(key);
+        if (fd.kind === 'checkbox' && !Array.isArray(f.custom[fd.key])) f.custom[fd.key] = [];
+        return h('div', { class: 'field types' + (errs.length ? ' invalid' : '') },
+          h('span', { class: 'label' }, label, tag(fd.required)),
+          fd.options.map((o, j) => h('label', {},
+            h('input', fd.kind === 'radio'
+              ? { type: 'radio', name: 'cf' + i, value: o, checked: f.custom[fd.key] === o, disabled: disabled, onchange: () => (f.custom[fd.key] = o) }
+              : {
+                  type: 'checkbox', checked: f.custom[fd.key].indexOf(o) >= 0, disabled: disabled,
+                  onchange: (e) => {
+                    const cur = f.custom[fd.key];
+                    f.custom[fd.key] = e.target.checked ? cur.concat([o]) : cur.filter((x) => x !== o);
+                  },
+                }),
+            ' ' + (en ? fd.optionsEn[j] || o : o)
+          )),
+          errs.map((e) => h('div', { class: 'msg', text: errorText(e) }))
+        );
+      }
+      // 文字の欄：日本語の画面は字数、英語の画面は語数（英語の上限がなければ字数）
+      const useWords = en && fd.maxWords > 0;
+      const max = useWords ? Math.max(fd.maxChars, fd.maxWords * 20) : fd.maxChars;
+      const counterId = 'cf-count-' + i;
+      const count = () => {
+        const v = String(f.custom[fd.key] || '').trim();
+        return useWords ? t('cfCountWords', { n: v ? v.split(/\s+/).length : 0 }) : t('cfCountChars', { n: v.length });
+      };
+      const box = textField(key, label, f.custom, fd.key, {
+        required: fd.required, multiline: fd.kind === 'textarea', max: max,
+        hint: useWords ? t('cfMaxWords', { max: fd.maxWords }) : t('cfMaxChars', { max: fd.maxChars }),
+        onchange: () => {
+          const el = document.getElementById(counterId);
+          if (el) el.textContent = count();
+        },
+      });
+      box.appendChild(h('p', { class: 'hint', id: counterId, text: count() }));
+      return box;
     }
 
     function scrollToId(id) {
