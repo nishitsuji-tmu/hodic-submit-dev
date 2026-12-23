@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- 講演投稿システム 版 0.16.0（tools/build-web.js で作ったもの。直すときは src を直して作り直す） -->
+<!-- 講演投稿システム 版 0.18.1（tools/build-web.js で作ったもの。直すときは src を直して作り直す） -->
 <html>
 <head>
   <meta charset="utf-8">
@@ -844,7 +844,7 @@
       return out;
     }
 
-    /** 一覧へ戻るリンク（公開中の募集が2つ以上あるときだけ） */
+    /** 一覧へ戻るリンク */
     function callsLink() {
       if (!state.sys) return null;
       return h('p', { class: 'muted' }, h('button', { type: 'button', class: 'link', text: t('backToCalls'), onclick: goTop }));
@@ -1636,10 +1636,8 @@
           state.view = 'fatal';
         } else if (BOOT.call) {
           return openCall(BOOT.call);
-        } else if (state.sys.calls.length === 1) {
-          return openCall(state.sys.calls[0].id); // 公開中の募集が1つなら一覧を飛ばす
         } else {
-          state.view = 'calls';
+          state.view = 'calls'; // 公開中の募集が1つでも一覧を出す（操作の手順をいつも同じにするため）
         }
       } catch (e) {
         state.fatal = parseError(e).code;
