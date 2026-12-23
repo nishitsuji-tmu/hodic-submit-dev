@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- 講演投稿システム 版 0.15.0（tools/build-web.js で作ったもの。直すときは src を直して作り直す） -->
+<!-- 講演投稿システム 版 0.16.0（tools/build-web.js で作ったもの。直すときは src を直して作り直す） -->
 <html>
 <head>
   <meta charset="utf-8">
@@ -862,6 +862,19 @@
       window.scrollTo(0, 0);
     }
 
+    /** 募集の一覧を読む。公開中の募集を開くときの情報（init）も一緒に届く */
+    async function loadSys() {
+      state.sys = await call('api_listCalls');
+      state.sysAt = Date.now();
+    }
+
+    /** 一覧と一緒に届いた募集の情報。なければ null。読んでから時間がたっていれば、期間が変わりうるので使わない */
+    function loadedInit(callId) {
+      if (!state.sys || Date.now() - state.sysAt > 5 * 60 * 1000) return null;
+      const c = state.sys.calls.find((x) => x.id === callId);
+      return (c && c.init) || null;
+    }
+
     /** 募集を開く（申込画面か、期間外のお知らせ） */
     async function openCall(callId) {
       state.view = 'loading';
@@ -870,7 +883,7 @@
       state.saved = null;
       render();
       try {
-        state.init = await call('api_init', callId);
+        state.init = loadedInit(callId) || (await call('api_init', callId));
         state.mode = 'new';
         if (state.init.isPublic && state.init.phase === 'apply') {
           setForm(emptyForm());
@@ -1605,12 +1618,15 @@
       state.lang = BOOT.lang || (browserJa ? 'ja' : 'en');
       render();
       try {
-        state.sys = await call('api_listCalls');
+        // 編集用URLなら、一覧と講演を同時に読む
+        const talk = BOOT.page !== 'resend' && BOOT.id && BOOT.k ? call('api_getTalk', BOOT.id, BOOT.k) : null;
+        if (talk) talk.catch(() => {}); // エラーは下の await で扱う
+        await loadSys();
         if (BOOT.page === 'resend') {
           state.view = 'resend';
-        } else if (BOOT.id && BOOT.k) {
-          const res = await call('api_getTalk', BOOT.id, BOOT.k);
-          state.init = await call('api_init', res.talk.call, BOOT.id, BOOT.k);
+        } else if (talk) {
+          const res = await talk;
+          state.init = loadedInit(res.talk.call) || (await call('api_init', res.talk.call, BOOT.id, BOOT.k));
           state.mode = 'edit';
           applyTalkResponse(res);
           if (!BOOT.lang) state.lang = res.talk.lang === 'en' ? 'en' : 'ja';
