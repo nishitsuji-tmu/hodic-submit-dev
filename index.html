@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- 講演投稿システム 版 0.14.0（tools/build-web.js で作ったもの。直すときは src を直して作り直す） -->
+<!-- 講演投稿システム 版 0.15.0（tools/build-web.js で作ったもの。直すときは src を直して作り直す） -->
 <html>
 <head>
   <meta charset="utf-8">
@@ -152,7 +152,7 @@
     })();
     const API_URL = "https://script.google.com/macros/s/AKfycbyTvostBknhjg_zEvL-AubkB6OWx5CF8-z81VM9dO7RgqDP59QvQEVIsiG1sUAUTBw/exec";
   </script>
-  <!-- v0.14.0 -->
+  <!-- v0.15.0 -->
 <script>
   /* 画面の文言。{名前} は差し込み。新しい文言は ja と en の両方に足すこと。 */
   const I18N = {
@@ -234,6 +234,7 @@
 
       secOther: 'その他',
       abstract: '概要',
+      abstractBody: '本文',
       note: '連絡事項',
       noteHint: '事務局への連絡があればご記入ください。',
 
@@ -420,6 +421,7 @@
 
       secOther: 'Other',
       abstract: 'Abstract',
+      abstractBody: 'Text',
       note: 'Message to the organizers',
       noteHint: 'Optional.',
 
@@ -687,7 +689,7 @@
       };
     }
 
-    // ---------- 追加の入力欄（募集シートの「項目_○○」列） ----------
+    // ---------- 追加の入力欄（募集シートの「カテゴリ_質問」列） ----------
     function customFields() {
       return (state.init && state.init.customFields) || [];
     }
@@ -993,6 +995,14 @@
       if (edit) out.push(renderManuscript());
       else if (materialsFor(f.type).length) out.push(renderMaterialsCard(f.type));
 
+      // カテゴリ（募集シートの列名の「_」の前）ごとに、追加の入力欄を足す
+      if (!f.custom) f.custom = emptyCustom();
+      const appendCustom = (card, category) => {
+        customFields().forEach((fd, i) => {
+          if ((fd.category || 'その他') === category) card.appendChild(renderCustomField(fd, f, i));
+        });
+      };
+
       // 代表者
       const contact = h('section', { class: 'card' }, h('h2', { text: t('secContact') }), h('p', { class: 'hint', text: t('secContactHint') }));
       if (edit) {
@@ -1011,8 +1021,9 @@
         );
       }
       if (r.memberNo !== '表示しない') {
-        contact.appendChild(textField('memberNo', t('memberNo'), f, 'memberNo', { required: r.memberNo === '必須', max: 50, hint: t('memberNoHint') }));
+        contact.appendChild(textField('memberNo', t('memberNo'), f, 'memberNo', { required: r.memberNo === '必須', max: (fieldLimit('memberNo') || { maxChars: 50 }).maxChars, hint: t('memberNoHint') }));
       }
+      appendCustom(contact, '代表者');
       out.push(contact);
 
       // 講演
@@ -1036,10 +1047,17 @@
           errs.map((e) => h('div', { class: 'msg', text: errorText(e) }))
         ));
       }
-      const titleJa = textField('title', t('title'), f, 'title', { required: r.jaReq, max: 300 });
-      const titleEn = r.enShown ? textField('titleEn', t('titleEn'), f, 'titleEn', { required: r.enReq, max: 300 }) : null;
+      // タイトルの上限：日本語は字数、英語は語数（どちらの言語の画面でも）
+      const tl = fieldLimit('title');
+      const titleJa = tl
+        ? limitedField('title', t('title'), f, 'title', tl, false, { required: r.jaReq })
+        : textField('title', t('title'), f, 'title', { required: r.jaReq, max: 300 });
+      const titleEn = !r.enShown ? null : tl && tl.maxWords
+        ? limitedField('titleEn', t('titleEn'), f, 'titleEn', { maxChars: 300, maxWords: tl.maxWords }, true, { required: r.enReq })
+        : textField('titleEn', t('titleEn'), f, 'titleEn', { required: r.enReq, max: 300 });
       if (state.lang === 'en') talk.append(...[titleEn, titleJa].filter(Boolean));
       else talk.append(...[titleJa, titleEn].filter(Boolean));
+      appendCustom(talk, '講演');
       out.push(talk);
 
       // 所属
@@ -1066,6 +1084,7 @@
           onclick: () => { f.affs.push({ uid: newUid(), name: '', nameEn: '' }); render(); },
         }));
       }
+      appendCustom(affSec, '所属');
       out.push(affSec);
 
       // 著者
@@ -1120,15 +1139,36 @@
         }));
       }
       auSec.appendChild(h('div', { class: 'preview', id: 'preview' }));
+      appendCustom(auSec, '著者');
       out.push(auSec);
+
+      // 概要
+      const hasCustom = (category) => customFields().some((fd) => fd.category === category);
+      if (r.abstract !== '表示しない' || hasCustom('概要')) {
+        const abs = h('section', { class: 'card' }, h('h2', { text: t('abstract') }));
+        if (r.abstract !== '表示しない') {
+          const al = fieldLimit('abstract') || { maxChars: state.init.limits.ABSTRACT, maxWords: 0 };
+          abs.appendChild(limitedField('abstract', t('abstractBody'), f, 'abstract', al, state.lang === 'en', { required: r.abstract === '必須', multiline: true }));
+        }
+        appendCustom(abs, '概要');
+        out.push(abs);
+      }
+
+      // 募集シートで足したカテゴリ（列の順）
+      const known = ['代表者', '講演', '所属', '著者', '概要', 'その他'];
+      customFields()
+        .map((fd) => fd.category || 'その他')
+        .filter((c, i, all) => known.indexOf(c) < 0 && all.indexOf(c) === i)
+        .forEach((c) => {
+          const named = customFields().find((fd) => fd.category === c && fd.categoryEn);
+          const card = h('section', { class: 'card' }, h('h2', { text: state.lang === 'en' && named ? named.categoryEn : c }));
+          appendCustom(card, c);
+          out.push(card);
+        });
 
       // その他
       const other = h('section', { class: 'card' }, h('h2', { text: t('secOther') }));
-      if (!f.custom) f.custom = emptyCustom();
-      customFields().forEach((fd, i) => other.appendChild(renderCustomField(fd, f, i)));
-      if (r.abstract !== '表示しない') {
-        other.appendChild(textField('abstract', t('abstract'), f, 'abstract', { required: r.abstract === '必須', multiline: true, max: state.init.limits.ABSTRACT }));
-      }
+      appendCustom(other, 'その他');
       other.appendChild(textField('note', t('note'), f, 'note', { required: false, multiline: true, max: state.init.limits.NOTE, hint: t('noteHint') }));
       out.push(other);
 
@@ -1184,16 +1224,26 @@
         );
       }
       // 文字の欄：日本語の画面は字数、英語の画面は語数（英語の上限がなければ字数）
-      const useWords = en && fd.maxWords > 0;
-      const max = useWords ? Math.max(fd.maxChars, fd.maxWords * 20) : fd.maxChars;
-      const counterId = 'cf-count-' + i;
+      return limitedField(key, label, f.custom, fd.key, fd, en, { required: fd.required, multiline: fd.kind === 'textarea' });
+    }
+
+    /** もとからある欄の字数・語数の上限 {maxChars, maxWords}（設定がなければ null） */
+    function fieldLimit(name) {
+      return (state.init.fieldLimits && state.init.fieldLimits[name]) || null;
+    }
+
+    /** 上限の案内と、今の字数（語数）を出す文字の欄。byWords で、語数の上限があれば語数で数える */
+    function limitedField(key, label, obj, prop, limit, byWords, opts) {
+      const useWords = byWords && limit.maxWords > 0;
+      const max = useWords ? Math.max(limit.maxChars, limit.maxWords * 20) : limit.maxChars;
+      const counterId = 'count-' + key;
       const count = () => {
-        const v = String(f.custom[fd.key] || '').trim();
+        const v = String(obj[prop] || '').trim();
         return useWords ? t('cfCountWords', { n: v ? v.split(/\s+/).length : 0 }) : t('cfCountChars', { n: v.length });
       };
-      const box = textField(key, label, f.custom, fd.key, {
-        required: fd.required, multiline: fd.kind === 'textarea', max: max,
-        hint: useWords ? t('cfMaxWords', { max: fd.maxWords }) : t('cfMaxChars', { max: fd.maxChars }),
+      const box = textField(key, label, obj, prop, {
+        required: opts.required, multiline: opts.multiline, max: max,
+        hint: useWords ? t('cfMaxWords', { max: limit.maxWords }) : t('cfMaxChars', { max: limit.maxChars }),
         onchange: () => {
           const el = document.getElementById(counterId);
           if (el) el.textContent = count();
